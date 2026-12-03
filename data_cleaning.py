@@ -56,8 +56,15 @@ def clean_nav_history() -> pd.DataFrame:
     # 3. Sort by amfi_code and date
     df = df.sort_values(["amfi_code", "date"]).reset_index(drop=True)
     
-    # 4. Forward fill missing NAV per scheme
-    df["nav"] = df.groupby("amfi_code")["nav"].ffill().bfill()
+    # 4. Reindex to full business-day date range per scheme and forward-fill holidays/gaps
+    full_b_days = pd.date_range(df["date"].min(), df["date"].max(), freq="B")
+    reindexed_frames = []
+    for code, grp in df.groupby("amfi_code"):
+        grp = grp.set_index("date").reindex(full_b_days)
+        grp["amfi_code"] = code
+        grp["nav"] = grp["nav"].ffill().bfill()
+        reindexed_frames.append(grp.reset_index().rename(columns={"index": "date"}))
+    df = pd.concat(reindexed_frames, ignore_index=True)
     
     # 5. Validate NAV > 0
     df = df[df["nav"] > 0]
